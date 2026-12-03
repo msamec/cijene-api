@@ -59,7 +59,7 @@ EXPECTED: dict[str, tuple[int, int, int]] = {
     "eurospin": (45, 4_082, 246_873),
     "dm": (1, 21_829, 21_829),
     "ktc": (35, 46_914, 606_435),
-    "metro": (10, 13_640, 97_491),
+    "metro": (10, 19_568, 128_874),
     "trgocentar": (95, 80_279, 420_820),
     "zabac": (2, 2_033, 4_066),
     "vrutak": (9, 17_087, 76_778),
@@ -83,6 +83,7 @@ EXPECTED: dict[str, tuple[int, int, int]] = {
     "zoocity": (66, 8_202, 316_453),
     "petcentar": (28, 17_269, 483_532),
     "inovine": (193, 9_662, 1_296_701),
+    "tisak": (557, 11_083, 2_102_857),
 }
 
 # Crawler processes run from here, so `-m crawler.cli.crawl` resolves.
