@@ -2,6 +2,7 @@ import datetime
 import logging
 import re
 from typing import Optional
+from urllib.parse import unquote
 
 from crawler.store.models import Store
 
@@ -69,14 +70,21 @@ class DukatCrawler(BaseCrawler):
     ]
 
     LINK_PATTERN = re.compile(
-        r"/media/[^/\"'<>\s]+/trgovina-[^\"'<>\s]+\.csv",
+        r"/media/[^/\"'<>\s]+/trgovina[^\"'<>\s]+\.csv",
         re.IGNORECASE,
     )
 
+    # Files since 2026-12-22 have no separators between most of the parts. The
+    # index still lists the older files under their old names:
+    #   TRGOVINADolac_2_10000_Zagreb73000148423.12.202607-00.CSV
+    #   trgovina-dolac-2-10000-zagreb-730001-482-21-12-2026-07-00.csv
+    # Store ID, sequence number and day run together, so their lengths are fixed
+    # and the city has no digits: a name with other lengths must not match, or
+    # it gives a wrong store ID or date.
     FILENAME_PATTERN = re.compile(
-        r"trgovina-(?P<address>.+?)-(?P<zipcode>\d{5})-(?P<city>.+?)-"
-        r"(?P<store_id>\d{6})-\d+-"
-        r"(?P<day>\d{2})-(?P<month>\d{2})-(?P<year>\d{4})-"
+        r"trgovina-?(?P<address>[^/]+?)[-_](?P<zipcode>\d{5})[-_](?P<city>[^/\d]+?)-?"
+        r"(?P<store_id>\d{6})-?\d{3}-?"
+        r"(?P<day>\d{2})[-.](?P<month>\d{2})[-.](?P<year>\d{4})-?"
         r"\d{2}-\d{2}\.csv$",
         re.IGNORECASE,
     )
@@ -90,9 +98,9 @@ class DukatCrawler(BaseCrawler):
                 continue
             seen.add(path)
 
-            m = self.FILENAME_PATTERN.search(path)
+            m = self.FILENAME_PATTERN.search(unquote(path))
             if not m:
-                logger.debug(f"Skipping link, filename did not match pattern: {path}")
+                logger.warning(f"Skipping link, filename did not match pattern: {path}")
                 continue
 
             link_date = datetime.date(
@@ -110,13 +118,13 @@ class DukatCrawler(BaseCrawler):
 
     def parse_store_from_url(self, url: str) -> Optional[Store]:
         """Extract store information from the CSV URL filename."""
-        m = self.FILENAME_PATTERN.search(url)
+        m = self.FILENAME_PATTERN.search(unquote(url))
         if not m:
             logger.warning(f"URL doesn't match expected pattern: {url}")
             return None
 
-        address = m.group("address").replace("-", " ").title()
-        city = m.group("city").replace("-", " ").title()
+        address = re.sub(r"[-_]", " ", m.group("address")).title()
+        city = re.sub(r"[-_]", " ", m.group("city")).title()
         zipcode = m.group("zipcode")
         store_id = m.group("store_id")
 
