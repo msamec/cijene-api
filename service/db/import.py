@@ -319,9 +319,16 @@ async def process_chain(
     logger.info(f"Imported {n_new_prices} new prices for {code}")
 
 
-async def import_archive(path: Path, compute_stats_flag: bool = True) -> list[str]:
+async def import_archive(
+    path: Path, compute_stats_flag: bool = True, chains: list[str] | None = None
+) -> list[str]:
     """
-    Import data from all chain directories in the given zip archive.
+    Import data from the chain directories in the given zip archive.
+
+    Args:
+        path: Path to the zip archive.
+        compute_stats_flag: Whether to compute the stats after the import.
+        chains: Codes of the chains to import (default: all).
 
     Returns:
         Codes of the chains that failed to import.
@@ -336,12 +343,19 @@ async def import_archive(path: Path, compute_stats_flag: bool = True) -> list[st
         logger.debug(f"Extracting archive {path} to {temp_dir}")
         with zipfile.ZipFile(path, "r") as zip_ref:
             zip_ref.extractall(temp_dir)
-        return await _import(Path(temp_dir), price_date, compute_stats_flag)
+        return await _import(Path(temp_dir), price_date, compute_stats_flag, chains)
 
 
-async def import_directory(path: Path, compute_stats_flag: bool = True) -> list[str]:
+async def import_directory(
+    path: Path, compute_stats_flag: bool = True, chains: list[str] | None = None
+) -> list[str]:
     """
-    Import data from all chain directories in the given directory.
+    Import data from the chain directories in the given directory.
+
+    Args:
+        path: Path to the directory.
+        compute_stats_flag: Whether to compute the stats after the import.
+        chains: Codes of the chains to import (default: all).
 
     Returns:
         Codes of the chains that failed to import.
@@ -358,14 +372,20 @@ async def import_directory(path: Path, compute_stats_flag: bool = True) -> list[
         )
         return []
 
-    return await _import(path, price_date, compute_stats_flag)
+    return await _import(path, price_date, compute_stats_flag, chains)
 
 
 async def _import(
-    path: Path, price_date: datetime, compute_stats_flag: bool = True
+    path: Path,
+    price_date: datetime,
+    compute_stats_flag: bool = True,
+    chains: list[str] | None = None,
 ) -> list[str]:
     """
-    Import all chain directories in `path`, then compute the stats.
+    Import the chain directories in `path`, then compute the stats.
+
+    With `chains`, only those chains are imported, and one without a directory
+    counts as failed. The stats always cover all chains of the date.
 
     A chain that fails is logged and skipped, so that it does not stop the
     other chains and the stats.
@@ -377,6 +397,15 @@ async def _import(
     if not chain_dirs:
         logger.warning(f"No chain directories found in {path}")
         return []
+
+    missing = []
+    if chains:
+        missing = sorted(set(chains) - {d.name for d in chain_dirs})
+        if missing:
+            logger.error(f"No data in {path} for: {', '.join(missing)}")
+        chain_dirs = [d for d in chain_dirs if d.name in chains]
+        if not chain_dirs:
+            return missing
 
     logger.debug(f"Importing {len(chain_dirs)} chains from {path}")
 
@@ -401,7 +430,7 @@ async def _import(
     else:
         logger.debug(f"Skipping statistics computation for {price_date:%Y-%m-%d}")
 
-    return failed
+    return missing + failed
 
 
 async def main() -> int:
@@ -434,6 +463,11 @@ async def main() -> int:
         nargs="+",
     )
     parser.add_argument(
+        "-c",
+        "--chain",
+        help="Comma-separated chains to import (default: all)",
+    )
+    parser.add_argument(
         "-s",
         "--skip-stats",
         action="store_true",
@@ -454,6 +488,8 @@ async def main() -> int:
 
     compute_stats_flag = not args.skip_stats
 
+    chains = [chain.strip() for chain in (args.chain or "").split(",") if chain.strip()]
+
     await db.connect()
 
     failed = []
@@ -462,9 +498,9 @@ async def main() -> int:
 
         for path in args.paths:
             if path.is_dir():
-                failed += await import_directory(path, compute_stats_flag)
+                failed += await import_directory(path, compute_stats_flag, chains)
             elif path.suffix.lower() == ".zip":
-                failed += await import_archive(path, compute_stats_flag)
+                failed += await import_archive(path, compute_stats_flag, chains)
             else:
                 logger.error(f"Path `{path}` is neither a directory nor a zip archive.")
     finally:
