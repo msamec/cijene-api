@@ -293,6 +293,24 @@ class Database(ABC):
         pass
 
     @abstractmethod
+    async def get_product_stores(
+        self, chain_id: int, date: date
+    ) -> dict[int, set[int]]:
+        """
+        Get the stores that have a price for each product of a chain.
+
+        Args:
+            chain_id: The ID of the chain.
+            date: The date of the prices.
+
+        Returns:
+            A dictionary mapping chain product IDs to the IDs of the stores
+            that have a price for the date. Products with no prices for the
+            date are not included.
+        """
+        pass
+
+    @abstractmethod
     async def add_many_prices(self, prices: list[Price]) -> int:
         """
         Add multiple prices in a batch operation.
@@ -327,7 +345,23 @@ class Database(ABC):
         pass
 
     @abstractmethod
-    async def compute_chain_prices(self, date: date) -> None:
+    async def get_price_counts(self, date: date) -> dict[int, int]:
+        """
+        Get the number of prices per chain from the stored chain stats.
+
+        Args:
+            date: The date of the stats.
+
+        Returns:
+            A dictionary mapping chain IDs to price counts. Chains with no
+            stats for the date are not included.
+        """
+        pass
+
+    @abstractmethod
+    async def compute_chain_prices(
+        self, date: date, chain_ids: list[int] | None = None
+    ) -> None:
         """
         Compute chain prices for a specific date.
 
@@ -337,16 +371,22 @@ class Database(ABC):
 
         Args:
             date: The date for which to compute prices.
+            chain_ids: Compute only these chains. None means all chains, an
+                empty list means none.
         """
         pass
 
     @abstractmethod
-    async def compute_chain_stats(self, date: date) -> None:
+    async def compute_chain_stats(
+        self, date: date, chain_ids: list[int] | None = None
+    ) -> None:
         """
         Compute chain statistics and populate chain_stats for a given date.
 
         Args:
             date: The date for which to compute stats.
+            chain_ids: Compute only these chains. None means all chains, an
+                empty list means none.
         """
         pass
 
